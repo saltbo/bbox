@@ -205,6 +205,11 @@ def source_topics(skills, limit=20):
             candidates = [word for word in words(skill["name"]) if normalize(word) not in ignored and not word.isdigit()]
             for word in candidates[:1] or words(skill["name"])[:1]:
                 leads.setdefault(normalize(word), word)
+        if len(leads) < 4:  # names share a prefix (asc-*, use-*): the second word is the topic
+            for skill in members:
+                candidates = [word for word in words(skill["name"]) if normalize(word) not in ignored and not word.isdigit()]
+                for word in candidates[1:2]:
+                    leads.setdefault(normalize(word), word)
         shown = list(leads.values())[:limit]
         topics[source] = f"{len(members)} skills: " + ", ".join(shown) + (", ..." if len(leads) > limit else "")
     return topics
@@ -414,6 +419,36 @@ def command_install(args):
     print(f"Installed {len(names)} skill(s) into {store() / slug}: " + ", ".join(sorted(names)))
 
 
+def print_human(skills, query=None):
+    """Aligned, grouped listing for people; agents get the compact form."""
+    width = shutil.get_terminal_size((100, 24)).columns
+    colored = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+
+    def paint(code, text):
+        return f"\033[{code}m{text}\033[0m" if colored else text
+
+    usage = load_usage()
+    groups = {}
+    for skill in skills:
+        groups.setdefault(f'Results for "{query}"' if query else skill["source"], []).append(skill)
+    for title, members in groups.items():
+        origin = "" if query else load_meta(store() / title).get("url", "")
+        print(paint("1;36", title) + paint("2", f"  {len(members)} skill{'' if len(members) == 1 else 's'}" + (f"  {origin}" if origin else "")))
+        pad = min(max(len(skill["ref"]) for skill in members), 40)
+        for skill in members:
+            used = usage.get(f"{skill['source']}/{skill['name']}", 0)
+            note = (f"[{skill['source']}] " if query else "") + (f"(used {used}x) " if used else "")
+            room = max(width - pad - 5 - len(note), 20)
+            description = skill["description"]
+            if len(description) > room:
+                description = description[:room - 1] + "…"
+            mark = paint("33", "*") if skill["pinned"] else " "
+            print(f" {mark} {paint('1', skill['ref'].ljust(pad))}  {paint('2', note)}{description}")
+        print()
+    sources = len({skill["source"] for skill in skills})
+    print(paint("2", f"{len(skills)} skill{'' if len(skills) == 1 else 's'} from {sources} source{'' if sources == 1 else 's'} · * = pinned · `skills show <name>` prints one"))
+
+
 def command_list(args):
     skills = installed()
     if args.source:
@@ -430,6 +465,9 @@ def command_list(args):
         print(f"No skills match {args.search!r}. Try other keywords; installed topics by source:")
         for source, summary in source_topics(installed()).items():
             print(f"{source}: {summary}")
+        return
+    if args.human or (sys.stdout.isatty() and not args.plain and not args.long):
+        print_human(skills, args.search)
         return
     if args.search or args.long:
         for skill in skills:
@@ -604,6 +642,8 @@ def main():
     listing.add_argument("--source", help="Only skills from this source directory")
     listing.add_argument("--limit", type=int, default=10, help="Maximum search results (default 10)")
     listing.add_argument("--long", action="store_true", help="Show full descriptions")
+    listing.add_argument("-H", "--human", action="store_true", help="Aligned listing with descriptions, grouped by source (default in a terminal)")
+    listing.add_argument("--plain", action="store_true", help="Compact listing even in a terminal")
     listing.add_argument("--json", action="store_true")
     listing.set_defaults(run=command_list)
 

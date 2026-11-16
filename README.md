@@ -42,6 +42,7 @@ skills install id.realmroot.dev -s realmroot   # /.well-known/agent-skills 索�
 skills install ~/Develop/bogit/bstack     # 本地目录以软链方式安装，修改即时生效
 skills list                               # 按来源列出名称
 skills list --search "pdf form"           # 按名称和描述搜索，输出描述
+skills list -H                            # 给人看的对齐列表：按来源分组，带描述、pin 标记和使用次数；终端里默认就是这个，--plain 切回紧凑格式
 skills show <name>                        # 输出 SKILL.md 和基准目录，供 agent 加载
 skills pin <name> / skills unpin <name>   # 把常用 skill 软链回 agent 目录，恢复原生触发
 skills update [来源] / skills remove <name|来源>

@@ -75,7 +75,7 @@ _bbox() {
             elif [[ "$words[2]" == install ]]; then
                 _arguments '--skill[Only install this skill]:skill:' '*:source:_directories'
             elif [[ "$words[2]" == list ]]; then
-                _arguments '--search[Keywords]:keywords:' '--source[Source directory]:source:' '--limit[Maximum results]:count:' '--long[Full descriptions]' '--json[JSON output]'
+                _arguments '--search[Keywords]:keywords:' '--source[Source directory]:source:' '--limit[Maximum results]:count:' '--long[Full descriptions]' '--human[Aligned listing for people]' '--plain[Compact listing]' '--json[JSON output]'
             elif [[ "$words[2]" == migrate ]]; then
                 _arguments '--apply[Perform the moves]' '--all[Include skills missing from the lock file]'
             fi

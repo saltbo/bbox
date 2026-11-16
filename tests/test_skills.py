@@ -91,6 +91,18 @@ class SkillsTests(unittest.TestCase):
         self.assertNotIn("queue-runner", description)
         self.assertNotIn("react-tables", description)
 
+    def test_human_listing_groups_and_aligns(self):
+        self.run_skills("install", str(self.repo))
+        self.run_skills("pin", "pdf-forms")
+        lines = self.run_skills("list", "--human").splitlines()
+        self.assertTrue(lines[0].startswith(f"local--toolkit  2 skills  {self.repo}"))
+        self.assertEqual(lines[1], "   chart-maker  Draw charts from CSV data")
+        self.assertEqual(lines[2], " * pdf-forms    Fill and flatten PDF forms")
+        self.assertIn("2 skills from 1 source ·", lines[-1])
+        found = self.run_skills("list", "-H", "--search", "pdf")
+        self.assertIn('Results for "pdf"  1 skill', found)
+        self.assertIn("pdf-forms  [local--toolkit] Fill and flatten", found)
+
     def test_top_level_skills_directory_is_preferred(self):
         write_skill(self.repo / ".agents/skills/dev-only", "dev-only", "Repository maintenance helper")
         self.run_skills("install", str(self.repo))

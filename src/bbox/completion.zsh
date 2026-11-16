@@ -66,6 +66,20 @@ _bbox() {
         bark-notify)
             _arguments '1:notification title:' '2:notification message:'
             ;;
+        skills)
+            if (( CURRENT == 2 )); then
+                _values 'action' install list show update remove pin unpin init migrate
+            elif [[ "$words[2]" == (show|pin|unpin|remove) ]]; then
+                versions=("${BBOX_SKILLS_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/bbox/skills}"/*/*(N:t))
+                _describe 'installed skill' versions
+            elif [[ "$words[2]" == install ]]; then
+                _arguments '--skill[Only install this skill]:skill:' '*:source:_directories'
+            elif [[ "$words[2]" == list ]]; then
+                _arguments '--search[Keywords]:keywords:' '--source[Source directory]:source:' '--limit[Maximum results]:count:' '--long[Full descriptions]' '--json[JSON output]'
+            elif [[ "$words[2]" == migrate ]]; then
+                _arguments '--apply[Perform the moves]' '--all[Include skills missing from the lock file]'
+            fi
+            ;;
         buildctl|containerd|nerdctl|runc)
             # Reuse an upstream completion when one is already installed.
             local upstream="_$service"

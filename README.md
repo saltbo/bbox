@@ -29,7 +29,27 @@ uv tool install --editable .
 - Helm：`charts-pull`、`charts-push`、`charts-mirror`（默认读取当前目录的 `mirror.yaml`）。
 - 容器：`docker-copy`、`nerdctl-copy`，以及经 Lima 调用的 `buildctl`、`containerd`、`nerdctl`、`runc`。
 - Git：`git-cm`、`git-fire`、`git-update-history-author`。
+- Agent：`skills`（见下文）。
 - 其他：`httptun`、`mkcourse`、`bark-notify`、`dns-flushall`、`gpg-pk-update`、`ha-service-do`、`istioctl-vsw`、`kubectl-vsw`、`psh-ipsw`、`psh-sproute`。
+
+## skills
+
+`skills` 把 agent skill 按来源存放在 `~/.local/share/bbox/skills/<来源>/<skill>/`，不放进 agent 会扫描的目录。`~/.claude/skills` 和 `~/.agents/skills` 里只保留一个 `skill-finder` 路由 skill，agent 需要时通过命令搜索并加载，避免上百个 skill 的描述常驻上下文。
+
+```sh
+skills install shadcn/ui                  # GitHub owner/repo 或 git URL；有顶层 skills/ 目录时只装其中的，否则扫描全仓库
+skills install id.realmroot.dev -s realmroot   # /.well-known/agent-skills 索引，-s 只装指定 skill
+skills install ~/Develop/bogit/bstack     # 本地目录以软链方式安装，修改即时生效
+skills list                               # 按来源列出名称
+skills list --search "pdf form"           # 按名称和描述搜索，输出描述
+skills show <name>                        # 输出 SKILL.md 和基准目录，供 agent 加载
+skills pin <name> / skills unpin <name>   # 把常用 skill 软链回 agent 目录，恢复原生触发
+skills update [来源] / skills remove <name|来源>
+skills init                               # 写入 skill-finder 路由 skill
+skills migrate [--apply] [--all]          # 把 agent 目录里的现有 skill 按 ~/.agents/.skill-lock.json 的来源迁入，默认只预览
+```
+
+安装、删除、pin 之后路由 skill 的描述会自动刷新：它不逐个列名称，而是按来源列主题词（小来源直接列名称），外加 `skills show` 调用过两次以上的常用 skill。搜索按词匹配名称、描述和正文中反复出现的词，稀有词和名称命中权重更高，搜不到时输出各来源的主题词。经 `skills show` 加载的 skill 是普通文本，`allowed-tools`、`context: fork` 等 frontmatter 功能和 `/名称` 调用不生效，需要这些功能的 skill 请 pin。可用 `BBOX_SKILLS_HOME`、`BBOX_SKILLS_AGENT_DIRS`（冒号分隔）、`BBOX_SKILLS_LOCK` 覆盖默认路径。
 
 原有命令名和用途保留；部分命令执行网络、系统配置、Git 提交/推送或历史改写，按原用途运行。它们可能依赖 macOS、Homebrew 工具、Lima、Helm、Docker、本机应用或 `~/.env` 中的个人配置。包不包含凭据。
 

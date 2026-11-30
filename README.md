@@ -34,7 +34,7 @@ uv tool install --editable .
 
 ## skills
 
-`skills` 把 agent skill 按来源存放在 `~/.local/share/bbox/skills/<来源>/<skill>/`，不放进 agent 会扫描的目录。`~/.claude/skills` 和 `~/.agents/skills` 里只保留一个 `skill-finder` 路由 skill，agent 需要时通过命令搜索并加载，避免上百个 skill 的描述常驻上下文。
+`skills` 把 agent skill 按来源存放在 `~/.local/share/bbox/skills/<来源>/<skill>/`，不放进 agent 会扫描的目录。`~/.claude/skills`、`~/.agents/skills` 和 `~/.gemini/config/skills` 里只保留一个 `skill-finder` 路由 skill，agent 需要时通过命令搜索并加载，避免上百个 skill 的描述常驻上下文。
 
 ```sh
 skills install shadcn/ui                  # GitHub owner/repo 或 git URL；有顶层 skills/ 目录时只装其中的，否则扫描全仓库

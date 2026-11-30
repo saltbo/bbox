@@ -52,7 +52,11 @@ def agent_dirs():
     value = os.environ.get("BBOX_SKILLS_AGENT_DIRS")
     if value:
         return [Path(item).expanduser() for item in value.split(os.pathsep) if item]
-    return [Path.home() / ".claude/skills", Path.home() / ".agents/skills"]
+    return [
+        Path.home() / ".claude/skills",
+        Path.home() / ".agents/skills",
+        Path.home() / ".gemini/config/skills",
+    ]
 
 
 def lock_file():

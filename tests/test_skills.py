@@ -47,6 +47,18 @@ class SkillsTests(unittest.TestCase):
             skills.main()
         return output.getvalue()
 
+    def test_default_agent_dirs(self):
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("BBOX_SKILLS_AGENT_DIRS", None)
+            self.assertEqual(
+                skills.agent_dirs(),
+                [
+                    Path.home() / ".claude/skills",
+                    Path.home() / ".agents/skills",
+                    Path.home() / ".gemini/config/skills",
+                ],
+            )
+
     def test_local_install_list_search_and_show(self):
         self.run_skills("install", str(self.repo))
         source = self.root / "store/local--toolkit"

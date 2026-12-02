@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "saltbo-bbox"
-version = "0.3.0"
+version = "0.4.0"
 description = "Saltbo's personal command-line toolbox"
 readme = "README.md"
 license-files = ["NOTICE"]
@@ -39,6 +39,7 @@ nerdctl = "bbox.shell:main"
 psh-ipsw = "bbox.shell:main"
 psh-sproute = "bbox.shell:main"
 runc = "bbox.shell:main"
+agent-run = "bbox.agent_run:main"
 skills = "bbox.skills:main"
 
 [tool.hatch.build.targets.wheel]

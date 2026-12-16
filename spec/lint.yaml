@@ -1,0 +1,4 @@
+waivers:
+  - rule: project/no-other-documents
+    paths: ["src/bbox/advisor/ADVISOR.md"]
+    reason: it is the advisor's system prompt, which ask-advisor passes to Claude at run time, not a document about the code

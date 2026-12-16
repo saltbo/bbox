@@ -1,0 +1,14 @@
+# Run with: pre-commit install
+repos:
+  - repo: local
+    hooks:
+      - id: bstack-lint
+        name: bstack-lint
+        entry: uvx --from "git+https://github.com/saltbo/bstack@0e1de495944646003d50bf9335fefd50cf811147#subdirectory=lint" bstack-lint
+        language: system
+        pass_filenames: false
+      - id: unit-tests
+        name: unit tests
+        entry: uv run python -B -m unittest discover -s tests
+        language: system
+        pass_filenames: false

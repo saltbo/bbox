@@ -22,7 +22,7 @@ uv sync
 uv tool install --editable .
 ```
 
-修改 Python 或 Shell 源文件后立即生效；修改依赖或增加命令后重新安装。Git 安装可用 `uv tool upgrade saltbo-bbox` 更新，`uv tool uninstall saltbo-bbox` 卸载全部入口。
+提交前由 pre-commit hook 跑 bstack-lint 和单元测试，每个 clone 执行一次 `pre-commit install` 启用。修改 Python 或 Shell 源文件后立即生效；修改依赖或增加命令后重新安装。Git 安装可用 `uv tool upgrade saltbo-bbox` 更新，`uv tool uninstall saltbo-bbox` 卸载全部入口。
 
 ## 命令
 

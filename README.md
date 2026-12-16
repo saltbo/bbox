@@ -29,7 +29,7 @@ uv tool install --editable .
 - Helm：`charts-pull`、`charts-push`、`charts-mirror`（默认读取当前目录的 `mirror.yaml`）。
 - 容器：`docker-copy`、`nerdctl-copy`，以及经 Lima 调用的 `buildctl`、`containerd`、`nerdctl`、`runc`。
 - Git：`git-cm`、`git-fire`、`git-update-history-author`。
-- Agent：`skills`、`agent-run`（见下文）。
+- Agent：`skills`、`agent-run`、`ask-advisor`（见下文）。
 - 其他：`httptun`、`mkcourse`、`bark-notify`、`dns-flushall`、`gpg-pk-update`、`ha-service-do`、`istioctl-vsw`、`kubectl-vsw`、`psh-ipsw`、`psh-sproute`。
 
 ## skills
@@ -68,6 +68,18 @@ agent-run stop <id>                 # 停止任务及其全部子进程
 ```
 
 任务存放在 `~/.local/state/agent-run/<id>/`（可用 `AGENT_RUN_HOME` 覆盖）。发起命令的 agent 进程退出后，它留下的任务会在下一个任务启动时被停止；结束超过一天的任务目录会被清理。hook 在个人 dotfiles 的 `~/.claude/hooks/bash-pretool.sh`。
+
+## ask-advisor
+
+Agent 本来要问 Saltbo 的问题，先交给他的 advisor 裁决，拿到能直接照做的结论，工作不必停下来等人。
+
+```sh
+ask-advisor "问题" [repo]                 # 打印 JSON：id、decision、reason、cites、confidence、escalate
+ask-advisor correct <id> "应该……，因为……"   # 记下 Saltbo 对某条裁决的纠正，之后同类问题照它判
+ask-advisor                               # 打开 advisor，和它直接对话
+```
+
+每次提问都起一个全新的 Claude 会话，系统提示是包内的 `advisor/ADVISOR.md`，问题之间互相隔离，可以并发。`escalate` 为 true 时，结论只是建议，提问方要带着它去问 Saltbo。裁决和纠正都追加到 `~/.config/bstack/advisor/rulings.jsonl`（可用 `BBOX_ADVISOR_HOME` 覆盖），记录提问方所在的 T3 thread 或 hc 终端。行为约定见 [spec/ask-advisor.md](spec/ask-advisor.md)。
 
 ## zsh 补全
 

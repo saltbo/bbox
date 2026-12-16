@@ -40,6 +40,7 @@ psh-ipsw = "bbox.shell:main"
 psh-sproute = "bbox.shell:main"
 runc = "bbox.shell:main"
 agent-run = "bbox.agent_run:main"
+ask-advisor = "bbox.ask_advisor:main"
 skills = "bbox.skills:main"
 
 [tool.hatch.build.targets.wheel]

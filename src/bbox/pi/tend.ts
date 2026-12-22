@@ -75,7 +75,7 @@ export default function (pi: any) {
         command: { type: "string", description: "The shell command to run" },
         until: { type: "boolean", description: "Repeat the command as a check until it exits 0" },
         every: { type: "string", description: "Time between checks with until, such as 30s (the default)" },
-        match: { type: "string", description: "Regular expression for output lines you want to be woken for" },
+        match: { type: "string", description: "Regular expression for output lines to wake you for, such as ERROR|FAILED. Without it, only a crash or a similar failure wakes you before the end" },
         look: { type: "string", description: "When to report a job that is still running, such as 1h" },
       },
       required: ["command"],

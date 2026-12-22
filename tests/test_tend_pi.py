@@ -78,7 +78,7 @@ class PiExtensionTests(unittest.TestCase):
         self.assertNotIn("matched", event)
 
     def test_a_check_is_repeated_until_it_succeeds(self):
-        pi = self.monitor(command=f"[ -e {self.gate} ]", until=True, every="1s")
+        pi = self.monitor(check=f"[ -e {self.gate} ]", every="1s")
         self.assertEqual(self.next(pi)[0], "returned")
         self.assertEqual(self.next(pi)[0], "settled")
         self.gate.touch()
@@ -88,6 +88,11 @@ class PiExtensionTests(unittest.TestCase):
         kind, message = self.next(self.monitor(command="true", look="soon"))
         self.assertEqual(kind, "refused")
         self.assertIn("'soon' is not a duration", message)
+
+    def test_a_job_is_either_a_command_or_a_check(self):
+        for given in ({}, {"command": "true", "check": "true"}):
+            with self.subTest(given=given):
+                self.assertEqual(self.next(self.monitor(**given)), ["refused", "Give either command or check."])
 
     def test_a_one_shot_agent_does_not_finish_before_the_next_event(self):
         pi = self.monitor(mode="print", command=self.held)

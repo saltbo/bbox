@@ -1,15 +1,44 @@
+import { createBashToolDefinition, createLocalBashOperations } from "@earendil-works/pi-coding-agent";
 import { spawn } from "node:child_process";
+import { closeSync, fstatSync, mkdtempSync, openSync, readSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const EVENT = /^\[tend [0-9a-f]{6} #(\d+)\] [^\n]*\n(?:  [^\n]*\n)*(?:Still running\.|Full output:)[^\n]*/gm;
 const STARTED = /^\[tend ([0-9a-f]{6})\] started: /m;
 
+const WATCHED = /^\[tend\] [^\n]*\n(?:(?:  |\[tend\] )[^\n]*\n)*Still running\.[^\n]*/gm;
+const FOREGROUND_MS = Number(process.env.TEND_FOREGROUND_MS ?? 120_000);
+const SHOWN_LINES = 20;
+
 const DELEGATED = process.env.T3CODE_THREAD_ID?.startsWith("thread:delegated-task:") ?? false;
+
+const since = (started: number): string => {
+  const seconds = Math.round((Date.now() - started) / 1000);
+  return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m${String(seconds % 60).padStart(2, "0")}s`;
+};
+
+const lastLines = (path: string): string[] => {
+  const file = openSync(path, "r");
+  const end = Buffer.alloc(16384);
+  const size = readSync(file, end, 0, end.length, Math.max(0, fstatSync(file).size - end.length));
+  closeSync(file);
+  const shown = String(end.subarray(0, size)).trimEnd();
+  return shown ? shown.split("\n").slice(-SHOWN_LINES).map((line) => line.slice(0, 500)) : [];
+};
 
 const text = (result: any): string => result.content.map((part: any) => part.text ?? "").join("");
 
 export default function (pi: any) {
-  const running = new Set<string>();
+  const running = new Map<string, () => Promise<unknown>>();
   let undelivered = 0;
+  let outputs: string | undefined;
+  let commands = 0;
+
+  const wake = (content: string) => {
+    undelivered++;
+    pi.sendMessage({ customType: "monitor", content, display: true }, { triggerTurn: true, deliverAs: "steer" });
+  };
 
   pi.on("message_start", (event: any) => {
     if (event.message.customType === "monitor") undelivered--;
@@ -24,7 +53,8 @@ export default function (pi: any) {
   });
 
   pi.on("session_shutdown", async () => {
-    await Promise.all([...running].map((id) => pi.exec("tend", ["stop", id])));
+    await Promise.all([...running.values()].map((stop) => stop()));
+    if (outputs) rmSync(outputs, { recursive: true, force: true });
   });
 
   pi.registerTool({
@@ -60,6 +90,108 @@ export default function (pi: any) {
       }),
   });
 
+  const watchToTheEnd = (ctx: any, ending: Promise<any>, stop: () => void, report: { command: string; started: number; output: string; seen: number; group?: string }) => {
+    const { command, started, output, seen, group } = report;
+    const watching = new AbortController();
+    let reported = 0;
+    ctx.executeTool("tend", { args: ["watch", "--follow", "--after", String(seen), output] }, {
+      signal: watching.signal,
+      onUpdate: (result: any) => {
+        const events = text(result).match(WATCHED) ?? [];
+        events.slice(reported).forEach((event) => wake(`${event}   Stop: kill -- -${group}`));
+        reported = events.length;
+      },
+    });
+    const ended = (outcome: string) => {
+      running.delete(output);
+      watching.abort();
+      const title = `[bash] ${outcome} after ${since(started)}: ${command.split("\n", 1)[0].slice(0, 200)}`;
+      wake([title, ...lastLines(output).map((line) => `  ${line}`), `Full output: ${output}`].join("\n"));
+    };
+    const finishing = ending.then(
+      ({ exitCode }) => ended(exitCode === 0 ? "finished" : `failed with status ${exitCode}`),
+      (error) => ended(error.message.startsWith("timeout:") ? "was stopped by its own timeout" : "was stopped"),
+    );
+    running.set(output, () => {
+      stop();
+      return finishing;
+    });
+  };
+
+  const handingOver = (ctx: any) => ({
+    exec: async (command: string, cwd: string, { onData, signal, timeout, env }: any) => {
+      outputs ??= mkdtempSync(join(tmpdir(), "pi-bash-"));
+      const output = join(outputs, String(++commands));
+      const started = Date.now();
+      const file = openSync(output, "a+");
+      const chunk = Buffer.alloc(65536);
+      let seen = 0;
+      const passOn = () => {
+        for (let size; (size = readSync(file, chunk, 0, chunk.length, seen)) > 0; seen += size) onData(Buffer.from(chunk.subarray(0, size)));
+      };
+
+      const stopping = new AbortController();
+      const stop = () => stopping.abort();
+      if (signal?.aborted) stop();
+      signal?.addEventListener("abort", stop);
+
+      let group: string | undefined;
+      const ending = createLocalBashOperations().exec(`echo $$; exec >>'${output}' 2>&1; ${command}`, cwd, {
+        onData: (data: Buffer) => {
+          const announced = group ? null : String(data).match(/^(\d+)\n/);
+          if (announced) group = announced[1];
+          onData(announced ? data.subarray(announced[0].length) : data);
+        },
+        signal: stopping.signal,
+        timeout,
+        env,
+      });
+
+      let limit: any;
+      const passing = setInterval(passOn, 100);
+      const overdue = new Promise<undefined>((resolve) => {
+        limit = setTimeout(resolve, FOREGROUND_MS);
+      });
+      let result: any;
+      try {
+        result = await Promise.race([ending, overdue]);
+      } catch (error) {
+        rmSync(output, { force: true });
+        throw error;
+      } finally {
+        clearInterval(passing);
+        clearTimeout(limit);
+        signal?.removeEventListener("abort", stop);
+        passOn();
+        closeSync(file);
+      }
+      if (result) {
+        rmSync(output, { force: true });
+        return result;
+      }
+
+      watchToTheEnd(ctx, ending, stop, { command, started, output, seen, group });
+      onData(
+        Buffer.from(
+          `\n[Still running after ${since(started)}, so it moved to the background. A message will wake you with its result when it ends, and before that if it needs a look. ` +
+            `Do not run it again, watch it, or sleep until then: go on with other work, or end your turn. Output: ${output}   Stop: kill -- -${group}]`,
+        ),
+      );
+      return { exitCode: 0 };
+    },
+  });
+
+  const bash = createBashToolDefinition(process.cwd());
+  pi.registerTool({
+    ...bash,
+    description: `${bash.description} A command that takes longer than ${FOREGROUND_MS / 1000} seconds moves to the background, and you are woken when it ends or needs a look.`,
+    execute: (id: string, params: any, signal: any, onUpdate: any, ctx: any) => {
+      const calledByATool = id.includes("/");
+      const tool = calledByATool ? bash : createBashToolDefinition(ctx.cwd, { operations: handingOver(ctx) });
+      return tool.execute(id, params, signal, onUpdate, ctx);
+    },
+  });
+
   pi.registerTool({
     name: "monitor",
     label: "monitor",
@@ -87,11 +219,6 @@ export default function (pi: any) {
       if (params.check && params.every) args.push("--every", params.every);
       args.push("--", params.check || params.command);
 
-      const wake = (content: string) => {
-        undelivered++;
-        pi.sendMessage({ customType: "monitor", content, display: true }, { triggerTurn: true, deliverAs: "steer" });
-      };
-
       let job: string | undefined;
       let reported = 0;
       let ended = false;
@@ -100,7 +227,8 @@ export default function (pi: any) {
           const output = text(result);
           job ??= output.match(STARTED)?.[1];
           if (!job) return;
-          running.add(job);
+          const started = job;
+          running.set(started, () => pi.exec("tend", ["stop", started]));
           resolve(job);
           for (const [event, number] of output.matchAll(EVENT)) {
             if (Number(number) <= reported) continue;

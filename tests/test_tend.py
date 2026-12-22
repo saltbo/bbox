@@ -234,8 +234,18 @@ class CommandTests(unittest.TestCase):
             other = subprocess.Popen(["bash", "-c", f"echo quiet; {self.held}"], stdout=handle)
         first = self.tend("watch", "--look", "1s", str(output))
         self.assertIn("[tend] still running after 1s\n  quiet\nStill running.", first.stdout)
+        code = "import sys; from bbox.tend import main; sys.exit(main())"
+        follower = subprocess.Popen(
+            [sys.executable, "-c", code, "watch", "--follow", "--after", "6", str(output)],
+            env=self.env, stdout=subprocess.PIPE, text=True,
+        )
+        with open(output, "a") as handle:
+            handle.write("panic: one\n")
+        self.assertEqual([follower.stdout.readline() for _ in range(2)], ["[tend] possible trouble\n", "  panic: one\n"])
+        self.assertIn("You will be told of its next event.", follower.stdout.readline())
         self.gate.touch()
         other.wait()
+        self.assertEqual((follower.communicate(timeout=20)[0], follower.returncode), ("", 0))
         last = self.tend("watch", str(output))
         self.assertEqual((last.returncode, last.stdout), (0, ""))
 

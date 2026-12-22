@@ -79,7 +79,7 @@ export default function (pi: any) {
           const child = spawn("tend", command, { cwd: ctx.cwd, signal, stdio: ["ignore", "pipe", "pipe"] });
           child.stdout.setEncoding("utf8").on("data", read);
           child.stderr.setEncoding("utf8").on("data", read);
-          child.on("error", reject);
+          child.on("error", (error: Error) => (signal?.aborted ? resolve(result()) : reject(error)));
           child.on("close", (_status: number, killedBy: string) => {
             const job = output.match(STARTED)?.[1];
             if (killedBy && job && !signal?.aborted) follow(["next", "--follow", job]);

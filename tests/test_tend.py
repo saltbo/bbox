@@ -117,6 +117,8 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(result.returncode, 4)
         self.assertEqual(result.stdout.count("matched"), 2)
         self.assertNotIn("started", result.stdout)
+        self.assertIn("Still running. The next event will follow here.", result.stdout)
+        self.assertNotIn("tend next", result.stdout)
 
     def test_until_ends_when_the_check_succeeds(self):
         first = self.tend("until", "--every", "1s", "--match", "pending", f"echo pending; [ -e {self.gate} ]")

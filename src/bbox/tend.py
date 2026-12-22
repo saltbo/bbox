@@ -380,11 +380,12 @@ def excerpt(lines, source):
         print(f"  {line[:500]}")
 
 
-def show(job, number, event):
+def show(job, number, event, follow):
     print(f"[tend {job.id} #{number}] {event['title']}")
     excerpt(event["lines"], f"tend log {job.id}")
     if event["status"] is None:
-        print(f"Still running. Next event: tend next {job.id}   Full output: tend log {job.id}   Stop: tend stop {job.id}")
+        following = "The next event will follow here." if follow else f"Next event: tend next {job.id}"
+        print(f"Still running. {following}   Full output: tend log {job.id}   Stop: tend stop {job.id}")
     else:
         print(f"Full output: tend log {job.id}")
     sys.stdout.flush()
@@ -396,11 +397,11 @@ def attend(job, follow):
         events = job.recorded()
         position = int(job.cursor.read_text())
         for number, event in enumerate(events[position:], position + 1):
-            show(job, number, event)
+            show(job, number, event, follow)
         write(job.cursor, str(len(events)))
         if events and events[-1]["status"] is not None:
             if position == len(events):
-                show(job, len(events), events[-1])
+                show(job, len(events), events[-1], follow)
             return events[-1]["status"]
         if not supervised:
             sys.exit(f"tend: job {job.id} lost its supervisor, see {job.directory / 'supervisor.log'}")

@@ -1,0 +1,15 @@
+# tend
+
+An agent hands a command or a wait to `tend`, says what it cares about, and is woken only when there is something to look at. It works for any agent that is told when a background command ends.
+
+## Scenarios
+
+- **An event ends the wait, not the work.** `tend run` and `tend until` return at the first event with status 0 while the job runs on, and `tend next <id>` returns at the next one.
+- **The end of a job carries its own status.** The last event shows the final lines of output, and `tend` exits with the command's status.
+- **The agent names what it cares about.** Output lines that match `--match` are events. In a repeated check, the same line is an event once.
+- **Signs of trouble need no asking.** The first line that looks like a crash or a missing resource is an event.
+- **A wait that is longer than expected is reported.** The first look comes at twice the median of past successful runs of the same command in the same directory, or after 10 minutes for one never seen. Later looks come 10, 20 and then every 40 minutes. `--look` sets the next one.
+- **A job that does nothing is reported.** After 5 minutes without output, CPU use, or a new process, the event says that the job may be stuck. A sleeping process counts as an expected wait.
+- **Nothing is hidden for good.** `tend log <id>` reads the full output, during the run and for a day after it.
+- **`tend` stops a job only when asked, or when its agent is gone.** Both end every process the job started.
+- **A check that cannot run ends the wait.** `tend until` fails when its command is not found or not executable, instead of repeating it.

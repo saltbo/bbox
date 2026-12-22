@@ -42,6 +42,7 @@ runc = "bbox.shell:main"
 agent-run = "bbox.agent_run:main"
 ask-advisor = "bbox.ask_advisor:main"
 skills = "bbox.skills:main"
+tend = "bbox.tend:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/bbox"]

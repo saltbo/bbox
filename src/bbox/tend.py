@@ -435,6 +435,7 @@ def watch(args):
     recent = deque(maxlen=5)
     sampled = 0
     with open(args.output, errors="replace") as output:
+        output.seek(args.after)
         while True:
             now = time.time()
             events = []
@@ -452,6 +453,9 @@ def watch(args):
                 for title, shown in events:
                     print(f"[tend] {title}")
                     excerpt(shown or list(recent), args.output)
+                if args.follow:
+                    print(f"Still running. You will be told of its next event.   Full output: {args.output}", flush=True)
+                    continue
                 again = shlex.join(["tend", "watch", "--look", "20m", args.output])
                 print(f"Still running. Full output: {args.output}   To be told again, run in the background: {again}")
                 return 0
@@ -524,6 +528,8 @@ def parser():
     condition.add_argument("--every", type=seconds, default=30, metavar="TIME", help="time between checks, 30s by default")
     condition.add_argument("condition", help="a quoted shell line that exits 0 once the wait is over")
     outside = add("watch", watch, "Return at the first event of a command that was not started by tend")
+    outside.add_argument("--follow", action="store_true", help="print every event until the command ends")
+    outside.add_argument("--after", type=int, default=0, metavar="BYTES", help="skip this much of the output")
     outside.add_argument("--look", type=seconds, metavar="TIME", help="when to report that it is still running, 10m by default")
     outside.add_argument("output", help="the file the command writes its output to")
     following = add("next", follow_up, "Return at the job's next event")

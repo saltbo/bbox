@@ -1,6 +1,6 @@
 # tend
 
-An agent hands a command or a wait to `tend`, says what it cares about, and is woken only when there is something to look at. It works for any agent that is told when a background command ends. Pi is not, so an extension gives it a `monitor` tool that runs `tend` and wakes it.
+An agent hands a command or a wait to `tend`, says what it cares about, and is woken only when there is something to look at. It works for any agent that is told when a background command ends. Pi is not, so an extension gives it a `monitor` tool that runs `tend` and wakes it, and takes over its `bash` tool.
 
 ## Scenarios
 
@@ -17,5 +17,6 @@ An agent hands a command or a wait to `tend`, says what it cares about, and is w
 - **A command started without `tend` can still be watched.** `tend watch <output file>` returns at the first sign of trouble, of being stuck, or of taking long, and otherwise ends with the command. The command has to keep that file open, as background commands of an agent do.
 - **A check that cannot run ends the wait.** `tend until` fails when its command is not found or not executable, instead of repeating it.
 - **Pi's `monitor` tool returns at once, and each event wakes Pi once.** Pi can go on with other work or end its turn. The jobs stop when its session ends.
-- **Where Pi answers only once, it does not finish while a job runs.** This holds for a task delegated by T3 Code and for `pi -p`. The turn stays open until the next event, so the answer has the outcome in it. Stopping Pi ends that wait.
+- **A command that Pi underestimates does not block it.** After 2 minutes in the foreground, a `bash` command moves to the background and runs on. Pi gets the output so far, and is woken when the command is in trouble, stuck, or slow, and when it ends, with its exit status. A timeout that Pi set still applies. A script that calls `bash` as a tool waits for the whole result.
+- **Where Pi answers only once, it does not finish while a job or such a command runs.** This holds for a task delegated by T3 Code and for `pi -p`. The turn stays open until the next event, so the answer has the outcome in it. Stopping Pi ends that wait.
 - **T3 Code shows a thread as waiting while a job runs**, and keeps its Pi alive.

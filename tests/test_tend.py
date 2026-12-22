@@ -23,6 +23,8 @@ class AttentionTests(unittest.TestCase):
         attention = tend.Attention(0, match="ok")
         self.assertEqual(attention.output(["panic: boom"], 1), [("possible trouble", ["panic: boom"])])
         self.assertEqual(attention.output(["panic: again"], 2), [])
+        for line in ("bind: Address already in use", "Error: Cannot find module 'x'", "thread 'main' panicked at src/main.rs:2"):
+            self.assertEqual(tend.Attention(0).output([line], 1), [("possible trouble", [line])])
 
     def test_a_repeated_check_reports_each_line_once(self):
         attention = tend.Attention(0, match="fail", distinct=True)
@@ -137,11 +139,12 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(len(json.loads(record.read_text())), 1)
 
     def test_stop_ends_every_process_of_the_job(self):
-        job = self.job(self.tend("run", "--match", "up", "--", "echo up; sleep 61 | cat"))
-        command = tend.processes()
+        job = self.job(self.tend("run", "--match", "up", "--", "(sleep 61 &); echo up; sleep 61 | cat"))
+        table = tend.processes()
         supervisor = int((Path(self.state) / "tend" / "jobs" / job / "supervisor").read_text())
-        pids = [pid for pid in tend.tree(supervisor, command) if pid != supervisor]
-        self.assertGreater(len(pids), 2)
+        (command,) = (pid for pid, process in table.items() if process.parent == supervisor)
+        pids = [pid for pid, process in table.items() if process.group == command]
+        self.assertEqual([table[pid].name for pid in pids].count("sleep"), 2)
         self.assertEqual(self.tend("stop", job).returncode, 0)
         self.assertFalse(any(tend.alive(pid) for pid in pids))
 
@@ -173,9 +176,19 @@ class CommandTests(unittest.TestCase):
     def test_ended_jobs_are_removed_after_a_day(self):
         old = self.job(self.tend("run", "--", "true"))
         directory = Path(self.state) / "tend" / "jobs" / old
-        os.utime(directory, (0, 0))
+        os.utime(directory / "events", (0, 0))
         new = self.job(self.tend("run", "--", "true"))
         self.assertEqual([entry.name for entry in directory.parent.iterdir()], [new])
+
+    def test_the_output_of_a_job_that_ran_for_days_is_kept(self):
+        job = self.job(self.tend("run", "--match", "up", "--", f"echo up; {self.held}"))
+        directory = Path(self.state) / "tend" / "jobs" / job
+        os.utime(directory, (0, 0))
+        self.gate.touch()
+        self.tend("next", job)
+        os.utime(directory, (0, 0))
+        self.tend("run", "--", "true")
+        self.assertEqual(self.tend("log", job).stdout, "up\n")
 
     def test_a_job_without_its_supervisor_is_not_listed_as_running(self):
         job = self.job(self.tend("run", "--match", "up", "--", f"echo up; {self.held}"))

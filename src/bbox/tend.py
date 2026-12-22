@@ -1,7 +1,7 @@
 """Run or wait for something, and speak up only when an agent should look."""
 
 import argparse
-from collections import deque
+from collections import deque, namedtuple
 import fcntl
 import hashlib
 import json
@@ -27,7 +27,7 @@ SHOWN_LINES = 20
 AGENTS = {"claude", "codex", "pi", "agy", "opencode", "grok"}
 TROUBLE = re.compile(
     r"Traceback \(most recent call last\)|\bpanic: |\bfatal( error)?: |\bFATAL\b|Segmentation fault"
-    r"|out of memory|EADDRINUSE|ENOSPC|No space left on device|Permission denied|command not found"
+    r"|panicked at |out of memory|EADDRINUSE|[Aa]ddress already in use|ModuleNotFoundError|Cannot find module|ENOSPC|No space left on device|Permission denied|command not found"
 )
 
 
@@ -129,19 +129,22 @@ def alive(pid):
     return True
 
 
+Process = namedtuple("Process", "parent group cpu name")
+
+
 def processes():
     table = {}
-    listing = subprocess.run(["ps", "-A", "-o", "pid=,ppid=,time=,comm="], capture_output=True, text=True, check=True)
+    listing = subprocess.run(["ps", "-A", "-o", "pid=,ppid=,pgid=,time=,comm="], capture_output=True, text=True, check=True)
     for row in listing.stdout.splitlines():
-        pid, parent, cpu, name = row.split(None, 3)
-        table[int(pid)] = (int(parent), cpu, os.path.basename(name).lstrip("-"))
+        pid, parent, group, cpu, name = row.split(None, 4)
+        table[int(pid)] = Process(int(parent), int(group), cpu, os.path.basename(name).lstrip("-"))
     return table
 
 
 def tree(root, table):
     children = {}
-    for pid, (parent, _, _) in table.items():
-        children.setdefault(parent, []).append(pid)
+    for pid, process in table.items():
+        children.setdefault(process.parent, []).append(pid)
     found, pending = [], [root]
     while pending:
         pid = pending.pop()
@@ -156,10 +159,10 @@ def owner():
     pid = os.getppid()
     outermost = pid
     while pid in table and pid > 1:
-        if table[pid][2] in AGENTS:
+        if table[pid].name in AGENTS:
             return pid
         outermost = pid
-        pid = table[pid][0]
+        pid = table[pid].parent
     return outermost
 
 
@@ -175,7 +178,9 @@ def writers(path):
 
 
 def terminate(child):
-    pids = tree(child.pid, processes())
+    table = processes()
+    detached = [pid for pid, process in table.items() if process.group == child.pid]
+    pids = {*tree(child.pid, table), *detached}
     for sig in (signal.SIGTERM, signal.SIGKILL):
         for pid in pids:
             try:
@@ -243,7 +248,8 @@ def known():
     found = []
     for directory in (home() / "jobs").glob("[0-9a-f]*"):
         try:
-            found.append((directory.stat().st_mtime, Job(directory)))
+            job = Job(directory)
+            found.append((job.events.stat().st_mtime, job))
         except FileNotFoundError:
             continue
     return [job for _, job in sorted(found, key=lambda entry: entry[0])]
@@ -253,7 +259,7 @@ def prune():
     with open(home() / "prune", "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         for job in known():
-            if job.directory.stat().st_mtime < time.time() - KEEP_ENDED and (job.ended() or not job.supervised()):
+            if job.events.stat().st_mtime < time.time() - KEEP_ENDED and (job.ended() or not job.supervised()):
                 removed = job.directory.with_name(f".{job.id}")
                 job.directory.rename(removed)
                 shutil.rmtree(removed)
@@ -314,7 +320,12 @@ def supervise(directory):
     )
     with open(job.log, "ab") as log:
         child = subprocess.Popen(
-            ["bash", "-c", spec["command"]], cwd=spec["cwd"], stdin=subprocess.DEVNULL, stdout=log, stderr=log
+            ["bash", "-c", spec["command"]],
+            cwd=spec["cwd"],
+            stdin=subprocess.DEVNULL,
+            stdout=log,
+            stderr=log,
+            process_group=0,
         )
     sampled = 0
     with open(job.log, errors="replace") as output:
@@ -349,7 +360,7 @@ def supervise(directory):
 def sample(roots):
     table = processes()
     pids = {pid for root in roots for pid in tree(root, table)}
-    return sorted((pid, table[pid][1]) for pid in pids), any(table[pid][2] == "sleep" for pid in pids)
+    return sorted((pid, table[pid].cpu) for pid in pids), any(table[pid].name == "sleep" for pid in pids)
 
 
 def finish(job, spec, past, status, now):
@@ -415,6 +426,8 @@ done"""
 
 
 def watch(args):
+    if not os.path.isfile(args.output):
+        sys.exit(f"tend: no file {args.output}")
     attention = Attention(time.time(), look=args.look)
     recent = deque(maxlen=5)
     sampled = 0
@@ -466,7 +479,8 @@ def stop(args):
     job.stop.touch()
     while not job.ended() and job.supervised():
         time.sleep(0.1)
-    return 0 if attend(job, follow=True) == 143 else 1
+    attend(job, follow=True)
+    return 0
 
 
 def jobs(_):

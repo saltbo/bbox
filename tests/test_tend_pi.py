@@ -114,7 +114,7 @@ class PiExtensionTests(unittest.TestCase):
         self.assertEqual(self.next(pi)[0], "returned")
         self.assertEqual(self.next(pi)[0], "settled")
         table = tend.processes()
-        (follower,) = (pid for pid in tend.tree(pi.pid, table) if table[pid][2].lower().startswith("python"))
+        (follower,) = (pid for pid in tend.tree(pi.pid, table) if table[pid].name.lower().startswith("python"))
         os.kill(follower, signal.SIGKILL)
         self.gate.touch()
         self.assertIn("finished", self.next(pi)[1])

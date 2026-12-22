@@ -25,6 +25,7 @@ KEEP_ENDED = 24 * 3600
 KEEP_DURATIONS = 10
 SHOWN_LINES = 20
 AGENTS = {"claude", "codex", "pi", "agy", "opencode", "grok"}
+OWNER = "TEND_OWNER"
 TROUBLE = re.compile(
     r"Traceback \(most recent call last\)|\bpanic: |\bfatal( error)?: |\bFATAL\b|Segmentation fault"
     r"|panicked at |out of memory|EADDRINUSE|[Aa]ddress already in use|ModuleNotFoundError|Cannot find module|ENOSPC|No space left on device|Permission denied|command not found"
@@ -163,7 +164,7 @@ def owner():
             return pid
         outermost = pid
         pid = table[pid].parent
-    return outermost
+    return int(os.environ.get(OWNER, outermost))
 
 
 def writers(path):
@@ -322,6 +323,7 @@ def supervise(directory):
         child = subprocess.Popen(
             ["bash", "-c", spec["command"]],
             cwd=spec["cwd"],
+            env={**os.environ, OWNER: str(spec["owner"])},
             stdin=subprocess.DEVNULL,
             stdout=log,
             stderr=log,

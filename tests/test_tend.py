@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -200,6 +201,15 @@ class CommandTests(unittest.TestCase):
             time.sleep(0.02)
         self.assertIn(f"{job}  lost its supervisor", self.tend("list").stdout)
         self.gate.touch()
+
+    def test_a_job_started_inside_another_job_outlives_it(self):
+        code = "import sys; from bbox.tend import main; sys.exit(main())"
+        nested = shlex.join([sys.executable, "-c", code, "run", "--match", "READY", "--", f"echo READY; {self.held}"])
+        outer = self.tend("run", nested)
+        self.assertEqual(outer.returncode, 0)
+        inner = re.findall(r"\[tend (\w+)\] started", outer.stdout)[1]
+        time.sleep(1)
+        self.assertIn(f"{inner}  running", self.tend("list").stdout)
 
     def test_a_job_ends_with_the_agent_that_started_it(self):
         job = self.job(self.tend("run", "--match", "up", "--", f"echo up; {self.held}"))

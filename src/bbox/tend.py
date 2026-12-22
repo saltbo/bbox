@@ -2,6 +2,7 @@
 
 import argparse
 from collections import deque
+import fcntl
 import hashlib
 import json
 import os
@@ -238,19 +239,34 @@ def past_durations(spec):
     return json.loads(path.read_text()) if path.exists() else []
 
 
+def known():
+    found = []
+    for directory in (home() / "jobs").glob("[0-9a-f]*"):
+        try:
+            found.append((directory.stat().st_mtime, Job(directory)))
+        except FileNotFoundError:
+            continue
+    return [job for _, job in sorted(found, key=lambda entry: entry[0])]
+
+
 def prune():
-    for directory in (home() / "jobs").iterdir():
-        job = Job(directory)
-        if directory.stat().st_mtime < time.time() - KEEP_ENDED and (job.ended() or not job.supervised()):
-            shutil.rmtree(directory)
+    with open(home() / "prune", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        for job in known():
+            if job.directory.stat().st_mtime < time.time() - KEEP_ENDED and (job.ended() or not job.supervised()):
+                removed = job.directory.with_name(f".{job.id}")
+                job.directory.rename(removed)
+                shutil.rmtree(removed)
 
 
 def start(command, label, args, repeats):
     jobs = home() / "jobs"
-    jobs.mkdir(parents=True, exist_ok=True)
+    home().mkdir(mode=0o700, parents=True, exist_ok=True)
+    jobs.mkdir(exist_ok=True)
     (home() / "history").mkdir(exist_ok=True)
     prune()
-    job = Job(jobs / secrets.token_hex(3))
+    name = secrets.token_hex(3)
+    job = Job(jobs / f".{name}")
     job.directory.mkdir()
     spec = {
         "command": command,
@@ -266,6 +282,9 @@ def start(command, label, args, repeats):
     write(job.cursor, "0")
     job.log.touch()
     job.events.touch()
+    write(job.supervisor, str(os.getpid()))
+    job.directory.rename(jobs / name)
+    job = Job(jobs / name)
     subprocess.run(
         [sys.executable, "-P", "-m", "bbox.tend", str(job.directory)],
         stdin=subprocess.DEVNULL,
@@ -451,9 +470,7 @@ def stop(args):
 
 
 def jobs(_):
-    root = home() / "jobs"
-    for directory in sorted(root.iterdir(), key=lambda path: path.stat().st_mtime) if root.is_dir() else []:
-        job = Job(directory)
+    for job in known():
         ended = job.ended()
         if ended:
             state = ended["title"]

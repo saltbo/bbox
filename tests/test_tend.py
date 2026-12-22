@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -158,6 +159,23 @@ class CommandTests(unittest.TestCase):
         started.communicate()
         self.gate.touch()
         self.assertIn("finished", self.tend("next", job).stdout)
+
+    def test_agents_can_start_and_list_jobs_at_the_same_time(self):
+        with ThreadPoolExecutor(12) as pool:
+            started = [pool.submit(self.tend, "run", "--", "true") for _ in range(6)]
+            listed = [pool.submit(self.tend, "list") for _ in range(6)]
+        self.assertEqual([(run.result().returncode, run.result().stderr) for run in started + listed], [(0, "")] * 12)
+
+    def test_only_the_owner_can_read_jobs(self):
+        self.tend("run", "--", "true")
+        self.assertEqual((Path(self.state) / "tend").stat().st_mode & 0o777, 0o700)
+
+    def test_ended_jobs_are_removed_after_a_day(self):
+        old = self.job(self.tend("run", "--", "true"))
+        directory = Path(self.state) / "tend" / "jobs" / old
+        os.utime(directory, (0, 0))
+        new = self.job(self.tend("run", "--", "true"))
+        self.assertEqual([entry.name for entry in directory.parent.iterdir()], [new])
 
     def test_a_job_without_its_supervisor_is_not_listed_as_running(self):
         job = self.job(self.tend("run", "--match", "up", "--", f"echo up; {self.held}"))

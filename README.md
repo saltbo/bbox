@@ -70,7 +70,7 @@ tend stop <id> / tend list
 tend watch <输出文件>                            # 盯住不是由 tend 启动的后台命令，值得看一眼时返回
 ```
 
-在 agent 的后台命令里运行 `run`、`until`、`next`。Claude 的 `Monitor` 里加 `--follow`，一次收到全部事件。哪些情况算事件见 [spec/tend.md](spec/tend.md)。任务存放在 `~/.local/state/tend/`。
+在 agent 的后台命令里运行 `run`、`until`、`next`。Claude 的 `Monitor` 里加 `--follow`，一次收到全部事件。哪些情况算事件见 [spec/tend.md](spec/tend.md)。任务存放在 `~/.local/state/tend/`。Codex 的受限沙箱不允许运行 `ps`，`tend` 在其中不可用。
 
 Pi 没有后台命令结束的通知，由扩展 `src/bbox/pi/tend.ts` 提供 `monitor` 工具。把它软链到 `~/.pi/agent/extensions/tend.ts` 即可启用，`tend` 要在 `PATH` 里。
 

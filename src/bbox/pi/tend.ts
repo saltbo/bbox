@@ -60,7 +60,8 @@ export default function (pi: any) {
       "Run a command or a wait in the background and be woken when there is something to look at: a line that matches, " +
       "a sign of trouble, a job that seems stuck or takes longer than usual, and the end. Use it for builds, tests, CI, " +
       "deployments and any other long wait. It returns at once, so go on with other work or end your turn. " +
-      "Do not poll. Read the full output with `tend log <id>` and stop the job with `tend stop <id>`.",
+      "Do not poll. To bring up a server, use bash instead with `tend run --match '<ready line>' -- <command>`, which " +
+      "returns once the server is ready and keeps it up. Read the full output with `tend log <id>` and stop the job with `tend stop <id>`.",
     parameters: {
       type: "object",
       properties: {

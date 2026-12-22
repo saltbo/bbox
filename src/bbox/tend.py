@@ -266,20 +266,24 @@ def start(command, label, args, repeats):
     write(job.cursor, "0")
     job.log.touch()
     job.events.touch()
-    supervisor = subprocess.Popen(
+    subprocess.run(
         [sys.executable, "-P", "-m", "bbox.tend", str(job.directory)],
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=open(job.directory / "supervisor.log", "w"),
         start_new_session=True,
+        check=True,
     )
-    write(job.supervisor, str(supervisor.pid))
     print(f"[tend {job.id}] started: {label}\nFull output: {job.log}", file=sys.stderr if args.follow else sys.stdout, flush=True)
     return job
 
 
 def supervise(directory):
     job = Job(Path(directory))
+    supervisor = os.fork()
+    if supervisor:
+        write(job.supervisor, str(supervisor))
+        return
     spec = job.spec
     past = past_durations(spec)
     attention = Attention(
@@ -451,7 +455,12 @@ def jobs(_):
     for directory in sorted(root.iterdir(), key=lambda path: path.stat().st_mtime) if root.is_dir() else []:
         job = Job(directory)
         ended = job.ended()
-        state = ended["title"] if ended else f"running for {duration(time.time() - job.spec['started'])}"
+        if ended:
+            state = ended["title"]
+        elif job.supervised():
+            state = f"running for {duration(time.time() - job.spec['started'])}"
+        else:
+            state = "lost its supervisor"
         print(f"{job.id}  {state}  {job.spec['label'].splitlines()[0][:100]}")
     return 0
 

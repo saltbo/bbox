@@ -144,6 +144,30 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(self.tend("stop", job).returncode, 0)
         self.assertFalse(any(tend.alive(pid) for pid in pids))
 
+    def test_a_job_outlives_the_process_tree_that_started_it(self):
+        ready = Path(self.state) / "ready"
+        code = "import sys; from bbox.tend import main; sys.exit(main())"
+        started = subprocess.Popen(
+            [sys.executable, "-c", code, "run", "--", f"touch {ready}; {self.held}"],
+            env=self.env, cwd=self.state, stdout=subprocess.PIPE, text=True,
+        )
+        job = re.search(r"\[tend (\w+)\]", started.stdout.readline())[1]
+        while not ready.exists():
+            time.sleep(0.02)
+        tend.terminate(started)
+        started.communicate()
+        self.gate.touch()
+        self.assertIn("finished", self.tend("next", job).stdout)
+
+    def test_a_job_without_its_supervisor_is_not_listed_as_running(self):
+        job = self.job(self.tend("run", "--match", "up", "--", f"echo up; {self.held}"))
+        supervisor = int((Path(self.state) / "tend" / "jobs" / job / "supervisor").read_text())
+        os.kill(supervisor, 9)
+        while tend.alive(supervisor):
+            time.sleep(0.02)
+        self.assertIn(f"{job}  lost its supervisor", self.tend("list").stdout)
+        self.gate.touch()
+
     def test_a_job_ends_with_the_agent_that_started_it(self):
         job = self.job(self.tend("run", "--match", "up", "--", f"echo up; {self.held}"))
         directory = Path(self.state) / "tend" / "jobs" / job

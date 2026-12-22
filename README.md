@@ -63,6 +63,7 @@ skills migrate [--apply] [--all]          # 把 agent 目录里的现有 skill �
 ```sh
 tend run --match 'FAIL|Error' -- pnpm test       # 跑命令，出现第一个事件就返回，命令继续跑
 tend until --every 30s 'test -f dist/app.js'     # 反复检查，直到成功
+tend run --match 'Local:' -- pnpm dev            # 起开发服务器，就绪时返回，服务器继续跑
 tend next <id>                                   # 等下一个事件；--look 1h 表示一小时后再提醒
 tend log <id> [--grep 正则 | -n 行数 | --all]    # 查看完整输出，运行中也可以
 tend stop <id> / tend list

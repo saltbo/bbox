@@ -11,6 +11,7 @@ An agent hands a command or a wait to `tend`, says what it cares about, and is w
 - **A wait that is longer than expected is reported.** The first look comes at twice the median of past successful runs of the same command in the same directory, or after 10 minutes for one never seen. Later looks come 10, 20 and then every 40 minutes. `--look` sets the next one.
 - **A job that does nothing is reported.** After 5 minutes without output, CPU use, or a new process, the event says that the job may be stuck. A sleeping process counts as an expected wait.
 - **Nothing is hidden for good.** `tend log <id>` reads the full output, during the run and for a day after it.
+- **A job outlives the command that started it.** An agent may stop its background commands after a time limit, with every process below them. The job runs on, and `tend next <id>` picks it up again. This also keeps a development server up.
 - **`tend` stops a job only when asked, or when its agent is gone.** Both end every process the job started.
 - **A command started without `tend` can still be watched.** `tend watch <output file>` returns at the first sign of trouble, of being stuck, or of taking long, and says nothing when the command has simply ended.
 - **A check that cannot run ends the wait.** `tend until` fails when its command is not found or not executable, instead of repeating it.

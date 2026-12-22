@@ -29,7 +29,7 @@ uv tool install --editable .
 - Helm：`charts-pull`、`charts-push`、`charts-mirror`（默认读取当前目录的 `mirror.yaml`）。
 - 容器：`docker-copy`、`nerdctl-copy`，以及经 Lima 调用的 `buildctl`、`containerd`、`nerdctl`、`runc`。
 - Git：`git-cm`、`git-fire`、`git-update-history-author`。
-- Agent：`skills`、`tend`、`agent-run`、`ask-advisor`（见下文）。
+- Agent：`skills`、`tend`、`ask-advisor`（见下文）。
 - 其他：`httptun`、`mkcourse`、`bark-notify`、`dns-flushall`、`gpg-pk-update`、`ha-service-do`、`istioctl-vsw`、`kubectl-vsw`、`psh-ipsw`、`psh-sproute`。
 
 ## skills
@@ -73,19 +73,6 @@ tend watch <输出文件>                            # 盯住不是由 tend 启�
 在 agent 的后台命令里运行 `run`、`until`、`next`。Claude 的 `Monitor` 里加 `--follow`，一次收到全部事件。哪些情况算事件见 [spec/tend.md](spec/tend.md)。任务存放在 `~/.local/state/tend/`。Codex 的受限沙箱不允许运行 `ps`，`tend` 在其中不可用。
 
 Pi 没有后台命令结束的通知，由扩展 `src/bbox/pi/tend.ts` 提供 `monitor` 工具。把它软链到 `~/.pi/agent/extensions/tend.ts` 即可启用，`tend` 要在 `PATH` 里。
-
-## agent-run
-
-Agent 跑命令时，harness 只在命令结束时唤醒它，卡住的命令会让它一直等下去。`agent-run` 让命令在 agent 自己的 shell 后台运行，输出写入日志并实时转发：命令结束时原样返回输出、退出码和 `cd` 后的目录；日志连续 `AGENT_RUN_IDLE` 秒（默认 180）没有新输出，或本次等待满 `AGENT_RUN_LIMIT` 秒（默认 600）时，它以状态 75 先返回并说明情况，命令继续运行，agent 被唤醒后自己判断。
-
-```sh
-echo 'pnpm test' | agent-run wrap   # 输出包装后的 bash/zsh 文本，供 Claude Code 的 PreToolUse hook 改写命令
-agent-run status [id]               # 列出任务，或看一个任务的进程树、CPU 和最近输出
-agent-run wait <id>                 # 继续等待，规则同上
-agent-run stop <id>                 # 停止任务及其全部子进程
-```
-
-任务存放在 `~/.local/state/agent-run/<id>/`（可用 `AGENT_RUN_HOME` 覆盖）。发起命令的 agent 进程退出后，它留下的任务会在下一个任务启动时被停止；结束超过一天的任务目录会被清理。hook 在个人 dotfiles 的 `~/.claude/hooks/bash-pretool.sh`。
 
 ## ask-advisor
 

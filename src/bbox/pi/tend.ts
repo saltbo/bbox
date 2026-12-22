@@ -110,7 +110,7 @@ export default function (pi: any) {
     };
     const finishing = ending.then(
       ({ exitCode }) => ended(exitCode === 0 ? "finished" : `failed with status ${exitCode}`),
-      (error) => ended(error.message.startsWith("timeout:") ? "was stopped by its own timeout" : "was stopped"),
+      () => ended("was stopped"),
     );
     running.set(output, () => {
       stop();
@@ -143,14 +143,13 @@ export default function (pi: any) {
           onData(announced ? data.subarray(announced[0].length) : data);
         },
         signal: stopping.signal,
-        timeout,
         env,
       });
 
       let limit: any;
       const passing = setInterval(passOn, 100);
       const overdue = new Promise<undefined>((resolve) => {
-        limit = setTimeout(resolve, FOREGROUND_MS);
+        limit = setTimeout(resolve, timeout > 0 ? Math.min(timeout * 1000, FOREGROUND_MS) : FOREGROUND_MS);
       });
       let result: any;
       try {
@@ -184,7 +183,17 @@ export default function (pi: any) {
   const bash = createBashToolDefinition(process.cwd());
   pi.registerTool({
     ...bash,
-    description: `${bash.description} A command that takes longer than ${FOREGROUND_MS / 1000} seconds moves to the background, and you are woken when it ends or needs a look.`,
+    description:
+      `${bash.description.replace(" Optionally provide a timeout in seconds.", "")} A command that takes longer than ${FOREGROUND_MS / 1000} seconds, ` +
+      "or than its timeout, is not stopped: it moves to the background, and you are woken when it ends or needs a look.",
+    parameters: {
+      type: "object",
+      properties: {
+        command: { type: "string", description: "Shell command to execute" },
+        timeout: { type: "number", description: `Seconds to wait before it moves to the background, at most ${FOREGROUND_MS / 1000} (the default)` },
+      },
+      required: ["command"],
+    },
     execute: (id: string, params: any, signal: any, onUpdate: any, ctx: any) => {
       const calledByATool = id.includes("/");
       const tool = calledByATool ? bash : createBashToolDefinition(ctx.cwd, { operations: handingOver(ctx) });

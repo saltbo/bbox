@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+import signal
 import subprocess
 import sys
 import tempfile
@@ -107,6 +108,16 @@ class PiExtensionTests(unittest.TestCase):
         pi.stdin.write("abort\n")
         pi.stdin.flush()
         self.assertEqual(self.next(pi)[0], "settled")
+
+    def test_a_killed_follower_does_not_end_the_watch(self):
+        pi = self.monitor(command=self.held)
+        self.assertEqual(self.next(pi)[0], "returned")
+        self.assertEqual(self.next(pi)[0], "settled")
+        table = tend.processes()
+        (follower,) = (pid for pid in tend.tree(pi.pid, table) if table[pid][2].lower().startswith("python"))
+        os.kill(follower, signal.SIGKILL)
+        self.gate.touch()
+        self.assertIn("finished", self.next(pi)[1])
 
     def test_jobs_stop_when_the_session_ends(self):
         pi = self.monitor(command=self.held)

@@ -1,10 +1,11 @@
+import { spawn } from "node:child_process";
+
 const EVENT = /^\[tend [0-9a-f]{6} #(\d+)\] [^\n]*\n(?:  [^\n]*\n)*(?:Still running\.|Full output:)[^\n]*/gm;
 const STARTED = /^\[tend ([0-9a-f]{6})\] started: /m;
 
 const DELEGATED = process.env.T3CODE_THREAD_ID?.startsWith("thread:delegated-task:") ?? false;
 
 const text = (result: any): string => result.content.map((part: any) => part.text ?? "").join("");
-const quote = (value: string): string => `'${value.replaceAll("'", `'\\''`)}'`;
 
 export default function (pi: any) {
   const running = new Set<string>();
@@ -15,8 +16,8 @@ export default function (pi: any) {
   });
 
   pi.on("turn_end", async (event: any, ctx: any) => {
-    const closesWhenDone = DELEGATED || ctx.mode === "print" || ctx.mode === "json";
-    if (!closesWhenDone || event.outcome !== "completed" || event.toolResults.length > 0) return;
+    const answersOnce = DELEGATED || ctx.mode === "print" || ctx.mode === "json";
+    if (!answersOnce || event.outcome !== "completed" || event.toolResults.length > 0) return;
     while (running.size > 0 && undelivered === 0 && !ctx.hasPendingMessages() && !ctx.signal?.aborted) {
       await new Promise((resolve) => setTimeout(resolve, 200));
     }
@@ -24,6 +25,32 @@ export default function (pi: any) {
 
   pi.on("session_shutdown", async () => {
     await Promise.all([...running].map((id) => pi.exec("tend", ["stop", id])));
+  });
+
+  pi.registerTool({
+    name: "tend",
+    label: "tend",
+    description: "Runs one job for the monitor tool, which is the one to call.",
+    exposure: "deferred",
+    parameters: {
+      type: "object",
+      properties: { args: { type: "array", items: { type: "string" } } },
+      required: ["args"],
+    },
+    execute: (_id: string, { args }: any, signal: any, onUpdate: any, ctx: any) =>
+      new Promise((resolve, reject) => {
+        let output = "";
+        const result = () => ({ content: [{ type: "text", text: output }], details: {} });
+        const read = (chunk: string) => {
+          output += chunk;
+          onUpdate?.(result());
+        };
+        const child = spawn("tend", args, { cwd: ctx.cwd, signal, stdio: ["ignore", "pipe", "pipe"] });
+        child.stdout.setEncoding("utf8").on("data", read);
+        child.stderr.setEncoding("utf8").on("data", read);
+        child.on("error", reject);
+        child.on("close", () => resolve(result()));
+      }),
   });
 
   pi.registerTool({
@@ -46,11 +73,11 @@ export default function (pi: any) {
       required: ["command"],
     },
     async execute(_id: string, params: any, _signal: any, _onUpdate: any, ctx: any) {
-      const options = ["--follow"];
-      if (params.match) options.push("--match", quote(params.match));
-      if (params.look) options.push("--look", quote(params.look));
-      if (params.until && params.every) options.push("--every", quote(params.every));
-      const command = `tend ${params.until ? "until" : "run"} ${options.join(" ")} -- ${quote(params.command)}`;
+      const args = [params.until ? "until" : "run", "--follow"];
+      if (params.match) args.push("--match", params.match);
+      if (params.look) args.push("--look", params.look);
+      if (params.until && params.every) args.push("--every", params.every);
+      args.push("--", params.command);
 
       const wake = (content: string) => {
         undelivered++;
@@ -75,7 +102,7 @@ export default function (pi: any) {
           }
         };
         ctx
-          .executeTool("bash", { command }, { signal: new AbortController().signal, onUpdate: read })
+          .executeTool("tend", { args }, { signal: new AbortController().signal, onUpdate: read })
           .then(({ result }: any) => {
             read(result);
             if (!job) return reject(new Error(text(result)));

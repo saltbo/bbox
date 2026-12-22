@@ -15,4 +15,5 @@ An agent hands a command or a wait to `tend`, says what it cares about, and is w
 - **A command started without `tend` can still be watched.** `tend watch <output file>` returns at the first sign of trouble, of being stuck, or of taking long, and says nothing when the command has simply ended.
 - **A check that cannot run ends the wait.** `tend until` fails when its command is not found or not executable, instead of repeating it.
 - **Pi's `monitor` tool returns at once, and each event wakes Pi once.** Pi can go on with other work or end its turn. The jobs stop when its session ends.
-- **Where Pi is closed as soon as it finishes, it does not finish while a job runs.** This holds for a task delegated by T3 Code and for `pi -p`. The turn stays open until the next event, so whoever started Pi gets one answer, with the outcome in it. Stopping Pi ends that wait.
+- **Where Pi answers only once, it does not finish while a job runs.** This holds for a task delegated by T3 Code and for `pi -p`. The turn stays open until the next event, so the answer has the outcome in it. Stopping Pi ends that wait.
+- **T3 Code shows a thread as waiting while a job runs**, and keeps its Pi alive.

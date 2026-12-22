@@ -12,31 +12,25 @@ EXTENSION = Path(tend.__file__).parent / "pi" / "tend.ts"
 PI = """
 import { spawn } from "node:child_process";
 const { default: extension } = await import(process.argv[1]);
-let tool;
+const tools = {};
 const handlers = {};
 const say = (kind, value) => console.log(JSON.stringify([kind, value]));
 const result = (text) => ({ content: [{ type: "text", text }] });
 extension({
   on: (name, handler) => { handlers[name] = handler; },
-  registerTool: (registered) => { tool = registered; },
+  registerTool: (registered) => { tools[registered.name] = registered; },
   sendMessage: (message, options) => say(options.triggerTurn ? "woken" : "ignored", message.content),
   exec: (command, args) => new Promise((done) => spawn(command, args).on("close", done)),
 });
-const executeTool = (_name, { command }, { onUpdate }) => new Promise((done) => {
-  let output = "";
-  const child = spawn("bash", ["-c", command]);
-  const read = (chunk) => { output += chunk; onUpdate(result(output)); };
-  child.stdout.on("data", read);
-  child.stderr.on("data", read);
-  child.on("close", () => done({ result: result(output + "\\n\\nCommand exited") }));
-});
+const executeTool = async (name, args, { signal, onUpdate }) =>
+  ({ result: await tools[name].execute("1/1", args, signal, onUpdate, { cwd: process.cwd() }) });
 try {
-  say("returned", (await tool.execute("1", JSON.parse(process.argv[2]), undefined, undefined, { executeTool })).content[0].text);
+  say("returned", (await tools.monitor.execute("1", JSON.parse(process.argv[2]), undefined, undefined, { executeTool })).content[0].text);
 } catch (error) {
   say("refused", error.message);
 }
 const ending = new AbortController();
-const context = { mode: "rpc", signal: ending.signal, hasPendingMessages: () => false };
+const context = { mode: process.argv[3], signal: ending.signal, hasPendingMessages: () => false };
 handlers.turn_end({ outcome: "completed", toolResults: [] }, context).then(() => say("settled", null));
 process.stdin.on("data", (line) => String(line).trim() === "abort" ? ending.abort() : handlers.session_shutdown());
 """
@@ -50,14 +44,15 @@ class PiExtensionTests(unittest.TestCase):
         self.held = f"until [ -e {self.gate} ]; do sleep 0.1; done"
         self.env = {
             **os.environ,
+            "T3CODE_THREAD_ID": "thread:1",
             "XDG_STATE_HOME": state.name,
             "PATH": f"{Path(sys.executable).parent}{os.pathsep}{os.environ['PATH']}",
         }
 
-    def monitor(self, delegated=False, **params):
+    def monitor(self, mode="rpc", **params):
         pi = subprocess.Popen(
-            ["node", "--input-type=module", "-e", PI, EXTENSION.as_uri(), json.dumps(params)],
-            env={**self.env, "T3CODE_THREAD_ID": "thread:delegated-task:1" if delegated else "thread:1"}, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+            ["node", "--input-type=module", "-e", PI, EXTENSION.as_uri(), json.dumps(params), mode],
+            env=self.env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
         )
         self.addCleanup(pi.wait)
         self.addCleanup(pi.stdout.close)
@@ -93,14 +88,21 @@ class PiExtensionTests(unittest.TestCase):
         self.assertEqual(kind, "refused")
         self.assertIn("'soon' is not a duration", message)
 
-    def test_a_delegated_agent_does_not_finish_before_the_next_event(self):
-        pi = self.monitor(delegated=True, command=self.held)
+    def test_a_one_shot_agent_does_not_finish_before_the_next_event(self):
+        pi = self.monitor(mode="print", command=self.held)
         self.assertEqual(self.next(pi)[0], "returned")
         self.gate.touch()
         self.assertEqual([self.next(pi)[0], self.next(pi)[0]], ["woken", "settled"])
 
-    def test_a_delegated_agent_that_is_stopped_finishes_at_once(self):
-        pi = self.monitor(delegated=True, command=self.held)
+    def test_a_delegated_agent_does_not_finish_before_the_next_event(self):
+        self.env["T3CODE_THREAD_ID"] = "thread:delegated-task:1"
+        pi = self.monitor(command=self.held)
+        self.assertEqual(self.next(pi)[0], "returned")
+        self.gate.touch()
+        self.assertEqual([self.next(pi)[0], self.next(pi)[0]], ["woken", "settled"])
+
+    def test_a_one_shot_agent_that_is_stopped_finishes_at_once(self):
+        pi = self.monitor(mode="print", command=self.held)
         self.assertEqual(self.next(pi)[0], "returned")
         pi.stdin.write("abort\n")
         pi.stdin.flush()

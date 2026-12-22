@@ -162,6 +162,17 @@ def owner():
     return outermost
 
 
+def writers(path):
+    listing = subprocess.run(["lsof", "-F", "pa", "--", path], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    pid, found = None, set()
+    for field in listing.stdout.splitlines():
+        if field[0] == "p":
+            pid = int(field[1:])
+        elif field in ("aw", "au"):
+            found.add(pid)
+    return found
+
+
 def terminate(child):
     pids = tree(child.pid, processes())
     for sig in (signal.SIGTERM, signal.SIGKILL):
@@ -306,13 +317,16 @@ def supervise(directory):
             events = attention.clock(now)
             if now - sampled >= 10:
                 sampled = now
-                table = processes()
-                pids = tree(child.pid, table)
-                activity = sorted((pid, table[pid][1]) for pid in pids)
-                events += attention.processes(activity, any(table[pid][2] == "sleep" for pid in pids), now)
+                events += attention.processes(*sample([child.pid]), now)
             for title, shown in events:
                 job.record(title, shown or job.tail(5))
             time.sleep(0.2)
+
+
+def sample(roots):
+    table = processes()
+    pids = {pid for root in roots for pid in tree(root, table)}
+    return sorted((pid, table[pid][1]) for pid in pids), any(table[pid][2] == "sleep" for pid in pids)
 
 
 def finish(job, spec, past, status, now):
@@ -324,13 +338,17 @@ def finish(job, spec, past, status, now):
     job.record(f"{outcome} after {duration(took)}", job.tail(SHOWN_LINES), status)
 
 
+def excerpt(lines, source):
+    hidden = len(lines) - SHOWN_LINES
+    if hidden > 0:
+        print(f"  … {hidden} earlier lines, see {source}")
+    for line in lines[-SHOWN_LINES:]:
+        print(f"  {line[:500]}")
+
+
 def show(job, number, event):
     print(f"[tend {job.id} #{number}] {event['title']}")
-    hidden = len(event["lines"]) - SHOWN_LINES
-    if hidden > 0:
-        print(f"  … {hidden} earlier lines, see tend log {job.id}")
-    for line in event["lines"][-SHOWN_LINES:]:
-        print(f"  {line[:500]}")
+    excerpt(event["lines"], f"tend log {job.id}")
     if event["status"] is None:
         print(f"Still running. Next event: tend next {job.id}   Full output: tend log {job.id}   Stop: tend stop {job.id}")
     else:
@@ -371,6 +389,34 @@ case $status in 0|126|127) exit $status ;; esac
 sleep {args.every}
 done"""
     return attend(start(command, f"until {args.condition}", args, repeats=True), args.follow)
+
+
+def watch(args):
+    attention = Attention(time.time(), look=args.look)
+    recent = deque(maxlen=5)
+    sampled = 0
+    with open(args.output, errors="replace") as output:
+        while True:
+            now = time.time()
+            events = []
+            if now - sampled >= 2:
+                sampled = now
+                roots = writers(args.output)
+                if not roots:
+                    print(f"tend: nothing writes to {args.output} any more", file=sys.stderr)
+                    return 0
+                events += attention.processes(*sample(roots), now)
+            lines = output.read().splitlines()
+            recent.extend(lines)
+            events = attention.output(lines, now) + events + attention.clock(now)
+            if events:
+                for title, shown in events:
+                    print(f"[tend] {title}")
+                    excerpt(shown or list(recent), args.output)
+                again = shlex.join(["tend", "watch", "--look", "20m", args.output])
+                print(f"Still running. Full output: {args.output}   To be told again, run in the background: {again}")
+                return 0
+            time.sleep(0.2)
 
 
 def follow_up(args):
@@ -434,6 +480,9 @@ def parser():
     watching(condition)
     condition.add_argument("--every", type=seconds, default=30, metavar="TIME", help="time between checks, 30s by default")
     condition.add_argument("condition", help="a quoted shell line that exits 0 once the wait is over")
+    outside = add("watch", watch, "Return at the first event of a command that was not started by tend")
+    outside.add_argument("--look", type=seconds, metavar="TIME", help="when to report that it is still running, 10m by default")
+    outside.add_argument("output", help="the file the command writes its output to")
     following = add("next", follow_up, "Return at the job's next event")
     waiting(following)
     following.add_argument("job")

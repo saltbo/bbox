@@ -66,6 +66,7 @@ tend until --every 30s 'test -f dist/app.js'     # 反复检查，直到成功
 tend next <id>                                   # 等下一个事件；--look 1h 表示一小时后再提醒
 tend log <id> [--grep 正则 | -n 行数 | --all]    # 查看完整输出，运行中也可以
 tend stop <id> / tend list
+tend watch <输出文件>                            # 盯住不是由 tend 启动的后台命令，值得看一眼时返回
 ```
 
 在 agent 的后台命令里运行 `run`、`until`、`next`。Claude 的 `Monitor` 里加 `--follow`，一次收到全部事件。哪些情况算事件见 [spec/tend.md](spec/tend.md)。任务存放在 `~/.local/state/tend/`。

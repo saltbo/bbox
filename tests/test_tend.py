@@ -161,6 +161,17 @@ class CommandTests(unittest.TestCase):
         self.assertIn("its agent exited", output)
         self.assertIsNone(tend.Job(directory).ended())
 
+    def test_a_command_started_elsewhere_can_be_watched(self):
+        output = Path(self.state) / "output"
+        with open(output, "w") as handle:
+            other = subprocess.Popen(["bash", "-c", f"echo quiet; {self.held}"], stdout=handle)
+        first = self.tend("watch", "--look", "1s", str(output))
+        self.assertIn("[tend] still running after 1s\n  quiet\nStill running.", first.stdout)
+        self.gate.touch()
+        other.wait()
+        last = self.tend("watch", str(output))
+        self.assertEqual((last.returncode, last.stdout), (0, ""))
+
     def test_an_unknown_job_is_refused(self):
         result = self.tend("next", "ffffff")
         self.assertEqual(result.returncode, 1)

@@ -205,11 +205,13 @@ class PiExtensionTests(unittest.TestCase):
         subprocess.run(stop, shell=True, check=True)
         self.assertIn("[bash] ", self.next(pi)[1])
 
-    def test_a_command_that_moved_to_the_background_keeps_its_own_timeout(self):
-        pi = self.bash("sleep 60", timeout=2)
-        self.assertIn("Still running", self.next(pi)[1])
+    def test_a_timeout_moves_a_command_to_the_background_instead_of_ending_it(self):
+        self.env["TEND_FOREGROUND_MS"] = "60000"
+        pi = self.bash(f"{self.held}; echo done", timeout=1)
+        self.assertIn("Still running after 1s", self.next(pi)[1])
         self.assertEqual(self.next(pi)[0], "settled")
-        self.assertIn("was stopped by its own timeout after 2s", self.next(pi)[1])
+        self.gate.touch()
+        self.assertRegex(self.next(pi)[1], r"^\[bash\] finished after ")
 
     def test_a_one_shot_agent_waits_for_a_command_that_moved_to_the_background(self):
         pi = self.bash(self.held, mode="print")

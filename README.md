@@ -29,7 +29,7 @@ uv tool install --editable .
 - Helm：`charts-pull`、`charts-push`、`charts-mirror`（默认读取当前目录的 `mirror.yaml`）。
 - 容器：`docker-copy`、`nerdctl-copy`，以及经 Lima 调用的 `buildctl`、`containerd`、`nerdctl`、`runc`。
 - Git：`git-cm`、`git-fire`、`git-update-history-author`。
-- Agent：`skills`、`agent-run`、`ask-advisor`（见下文）。
+- Agent：`skills`、`tend`、`agent-run`、`ask-advisor`（见下文）。
 - 其他：`httptun`、`mkcourse`、`bark-notify`、`dns-flushall`、`gpg-pk-update`、`ha-service-do`、`istioctl-vsw`、`kubectl-vsw`、`psh-ipsw`、`psh-sproute`。
 
 ## skills
@@ -55,6 +55,24 @@ skills migrate [--apply] [--all]          # 把 agent 目录里的现有 skill �
 原有命令名和用途保留；部分命令执行网络、系统配置、Git 提交/推送或历史改写，按原用途运行。它们可能依赖 macOS、Homebrew 工具、Lima、Helm、Docker、本机应用或 `~/.env` 中的个人配置。包不包含凭据。
 
 `kubectl-vsw` 和 `istioctl-vsw` 将下载内容保存在 `~/.local/share/bbox/`，只在 `~/.local/bin` 创建活动版本入口；可用 `BBOX_BIN_DIR` 指定该入口目录。kubectl/istioctl 自身的补全写入 `~/.local/share/zsh-completions`。
+
+## tend
+
+通用版的 Monitor：agent 把命令或等待交给 `tend`，写明关心什么，只在该看一眼的时候被叫醒。命令由 `tend` 托管，叫醒靠 agent 自带的“后台命令结束时通知”。
+
+```sh
+tend run --match 'FAIL|Error' -- pnpm test       # 跑命令，出现第一个事件就返回，命令继续跑
+tend until --every 30s 'test -f dist/app.js'     # 反复检查，直到成功
+tend run --match 'Local:' -- pnpm dev            # 起开发服务器，就绪时返回，服务器继续跑
+tend next <id>                                   # 等下一个事件；--look 1h 表示一小时后再提醒
+tend log <id> [--grep 正则 | -n 行数 | --all]    # 查看完整输出，运行中也可以
+tend stop <id> / tend list
+tend watch <输出文件>                            # 盯住不是由 tend 启动的后台命令，值得看一眼时返回
+```
+
+在 agent 的后台命令里运行 `run`、`until`、`next`。Claude 的 `Monitor` 里加 `--follow`，一次收到全部事件。哪些情况算事件见 [spec/tend.md](spec/tend.md)。任务存放在 `~/.local/state/tend/`。Codex 的受限沙箱不允许运行 `ps`，`tend` 在其中不可用。
+
+Pi 没有后台命令结束的通知，由扩展 `src/bbox/pi/tend.ts` 提供 `monitor` 工具。把它软链到 `~/.pi/agent/extensions/tend.ts` 即可启用，`tend` 要在 `PATH` 里。
 
 ## agent-run
 

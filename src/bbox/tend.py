@@ -386,7 +386,7 @@ def show(job, number, event, follow):
     print(f"[tend {job.id} #{number}] {event['title']}")
     excerpt(event["lines"], f"tend log {job.id}")
     if event["status"] is None:
-        following = "The next event will follow here." if follow else f"Next event: tend next {job.id}"
+        following = "You will be told of its next event." if follow else f"Next event: tend next {job.id}"
         print(f"Still running. {following}   Full output: tend log {job.id}   Stop: tend stop {job.id}")
     else:
         print(f"Full output: tend log {job.id}")

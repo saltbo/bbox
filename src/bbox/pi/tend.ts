@@ -65,27 +65,27 @@ export default function (pi: any) {
     label: "monitor",
     description:
       "Run a command or a wait in the background and be woken when there is something to look at: a line that matches, " +
-      "a sign of trouble, a job that seems stuck or takes longer than usual, and the end. Use it for builds, tests, CI, " +
+      "a sign of trouble, a job that seems stuck or takes longer than usual, and the end. One call reports all of them. Use it for builds, tests, CI, " +
       "deployments and any other long wait. It returns at once, so go on with other work or end your turn. " +
       "Do not poll. To bring up a server, use bash instead with `tend run --match '<ready line>' -- <command>`, which " +
       "returns once the server is ready and keeps it up. Read the full output with `tend log <id>` and stop the job with `tend stop <id>`.",
     parameters: {
       type: "object",
       properties: {
-        command: { type: "string", description: "The shell command to run" },
-        until: { type: "boolean", description: "Repeat the command as a check until it exits 0" },
-        every: { type: "string", description: "Time between checks with until, such as 30s (the default)" },
+        command: { type: "string", description: "A shell command to run once, such as a build. Give either this or check" },
+        check: { type: "string", description: "A shell command to repeat until it exits 0, such as one that asks whether a deployment is done" },
+        every: { type: "string", description: "Time between two runs of check, such as 30s (the default)" },
         match: { type: "string", description: "Regular expression for output lines to wake you for, such as ERROR|FAILED. Without it, only a crash or a similar failure wakes you before the end" },
         look: { type: "string", description: "When to report a job that is still running, such as 1h" },
       },
-      required: ["command"],
     },
     async execute(_id: string, params: any, _signal: any, _onUpdate: any, ctx: any) {
-      const args = [params.until ? "until" : "run", "--follow"];
+      if (!params.command === !params.check) throw new Error("Give either command or check.");
+      const args = [params.check ? "until" : "run", "--follow"];
       if (params.match) args.push("--match", params.match);
       if (params.look) args.push("--look", params.look);
-      if (params.until && params.every) args.push("--every", params.every);
-      args.push("--", params.command);
+      if (params.check && params.every) args.push("--every", params.every);
+      args.push("--", params.check || params.command);
 
       const wake = (content: string) => {
         undelivered++;
@@ -119,7 +119,7 @@ export default function (pi: any) {
           }, reject);
       });
       return {
-        content: [{ type: "text", text: `Job ${id} is running. You will be woken at its next event. Full output: tend log ${id}` }],
+        content: [{ type: "text", text: `Job ${id} is running. Each of its events will wake you until it ends, so do not watch it again. Full output: tend log ${id}` }],
         details: {},
       };
     },

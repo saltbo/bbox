@@ -324,8 +324,8 @@ def finish(job, spec, past, status, now):
     job.record(f"{outcome} after {duration(took)}", job.tail(SHOWN_LINES), status)
 
 
-def show(job, event):
-    print(f"[tend {job.id}] {event['title']}")
+def show(job, number, event):
+    print(f"[tend {job.id} #{number}] {event['title']}")
     hidden = len(event["lines"]) - SHOWN_LINES
     if hidden > 0:
         print(f"  … {hidden} earlier lines, see tend log {job.id}")
@@ -343,12 +343,12 @@ def attend(job, follow):
         supervised = job.supervised()
         events = job.recorded()
         position = int(job.cursor.read_text())
-        for event in events[position:]:
-            show(job, event)
+        for number, event in enumerate(events[position:], position + 1):
+            show(job, number, event)
         write(job.cursor, str(len(events)))
         if events and events[-1]["status"] is not None:
             if position == len(events):
-                show(job, events[-1])
+                show(job, len(events), events[-1])
             return events[-1]["status"]
         if not supervised:
             sys.exit(f"tend: job {job.id} lost its supervisor, see {job.directory / 'supervisor.log'}")

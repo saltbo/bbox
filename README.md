@@ -70,6 +70,8 @@ tend stop <id> / tend list
 
 在 agent 的后台命令里运行 `run`、`until`、`next`。Claude 的 `Monitor` 里加 `--follow`，一次收到全部事件。哪些情况算事件见 [spec/tend.md](spec/tend.md)。任务存放在 `~/.local/state/tend/`。
 
+Pi 没有后台命令结束的通知，由扩展 `src/bbox/pi/tend.ts` 提供 `monitor` 工具。把它软链到 `~/.pi/agent/extensions/tend.ts` 即可启用，`tend` 要在 `PATH` 里。
+
 ## agent-run
 
 Agent 跑命令时，harness 只在命令结束时唤醒它，卡住的命令会让它一直等下去。`agent-run` 让命令在 agent 自己的 shell 后台运行，输出写入日志并实时转发：命令结束时原样返回输出、退出码和 `cd` 后的目录；日志连续 `AGENT_RUN_IDLE` 秒（默认 180）没有新输出，或本次等待满 `AGENT_RUN_LIMIT` 秒（默认 600）时，它以状态 75 先返回并说明情况，命令继续运行，agent 被唤醒后自己判断。

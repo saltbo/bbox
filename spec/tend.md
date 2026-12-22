@@ -1,6 +1,6 @@
 # tend
 
-An agent hands a command or a wait to `tend`, says what it cares about, and is woken only when there is something to look at. It works for any agent that is told when a background command ends.
+An agent hands a command or a wait to `tend`, says what it cares about, and is woken only when there is something to look at. It works for any agent that is told when a background command ends. Pi is not, so an extension gives it a `monitor` tool that runs `tend` and wakes it.
 
 ## Scenarios
 
@@ -13,3 +13,5 @@ An agent hands a command or a wait to `tend`, says what it cares about, and is w
 - **Nothing is hidden for good.** `tend log <id>` reads the full output, during the run and for a day after it.
 - **`tend` stops a job only when asked, or when its agent is gone.** Both end every process the job started.
 - **A check that cannot run ends the wait.** `tend until` fails when its command is not found or not executable, instead of repeating it.
+- **Pi's `monitor` tool returns at once, and each event wakes Pi once.** Pi can go on with other work or end its turn. The jobs stop when its session ends.
+- **Where Pi is closed as soon as it finishes, it does not finish while a job runs.** This holds for a task delegated by T3 Code and for `pi -p`. The turn stays open until the next event, so whoever started Pi gets one answer, with the outcome in it. Stopping Pi ends that wait.

@@ -57,6 +57,7 @@ const executeTool = async (name, args, { signal, onUpdate }) => {
   try {
     return { result: await tools[name].execute("1/1", args, signal, onUpdate, { cwd: process.cwd() }) };
   } catch (error) {
+    if (name === "tend" && signal.aborted) say("failed", error.message);
     return { result: result(error.message), isError: true };
   }
 };
